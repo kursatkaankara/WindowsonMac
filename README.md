@@ -33,6 +33,20 @@ WindowsOnMac, kendi geliştirdiğiniz Windows uygulamalarını MacBook üzerinde
 | **Finder entegrasyonu** | `.exe`, `.msi`, `.bat`, `.lnk` dosyaları için *Birlikte Aç → WindowsOnMac*. |
 | **Güncelleme denetimi** | Yeni sürümler GitHub Releases üzerinden denetlenir; uygulama içinde bildirilir. |
 
+## Ekran görüntüleri
+
+<p align="center">
+  <img src="docs/screenshots/ortam.png" width="720" alt="Ortam ekranı: kayıtlı programlar, sürükle-bırak alanı ve Windows araçları">
+</p>
+
+| Canlı günlük konsolu | Wine motorları |
+|---|---|
+| <img src="docs/screenshots/gunluk.png" alt="Çalıştırma günlüğü: komut satırı, stdout/stderr ve çıkış kodu"> | <img src="docs/screenshots/motorlar.png" alt="Wine motorları: Rosetta durumu, kurulu ve indirilebilir motorlar"> |
+| **İlk açılış** | **MinGW ile derlenmiş Win32 x64 GUI, macOS'ta** |
+| <img src="docs/screenshots/hosgeldin.png" alt="İlk açılış adımları"> | <img src="docs/screenshots/win32-gui.png" alt="Wine üzerinde çalışan Win32 x64 penceresi"> |
+
+<sub>Görüntüler GitHub Actions'taki uçtan uca testten (macOS 15, Apple Silicon, Wine Stable 11.0) otomatik alınmıştır.</sub>
+
 ## Kurulum
 
 1. **[WindowsOnMac.dmg](https://github.com/kursatkaankara/WindowsonMac/releases/latest/download/WindowsOnMac.dmg)** dosyasını indirin, açın ve uygulamayı **Applications** klasörüne sürükleyin.
@@ -139,10 +153,13 @@ open dist/WindowsOnMac.app
 
 Sürümler GitHub Actions ile otomatik derlenip **Releases** sayfasına yüklenir (`.github/workflows/release.yml`):
 
-1. `VERSION` dosyasındaki sürümü artırın (örn. `1.1.0`) ve `main` dalına gönderin. `v1.1.0` etiketi ve GitHub Release otomatik oluşturulur; `WindowsOnMac.dmg`, `.zip` ve `SHA256SUMS.txt` eklenir.
+1. `VERSION` dosyasındaki sürümü artırın (örn. `1.1.0`) ve deponun varsayılan dalına gönderin. `v1.1.0` etiketi ve GitHub Release otomatik oluşturulur; `WindowsOnMac.dmg`, `.zip` ve `SHA256SUMS.txt` eklenir. (O sürüm zaten yayınlanmışsa iş hiçbir şey yapmadan biter.)
 2. Ya da etiketi elle gönderin: `git tag v1.1.0 && git push origin v1.1.0`
 
-Her gönderimde `CI` iş akışı uygulamayı macOS'ta derler, testleri çalıştırır ve DMG'yi *artifact* olarak saklar.
+Her gönderimde iki iş akışı çalışır:
+
+- **CI:** uygulamayı macOS'ta universal olarak derler, birim testlerini macOS ve Linux'ta çalıştırır, DMG'yi doğrulayıp *artifact* olarak saklar.
+- **E2E (uçtan uca):** `Tests/e2e` altındaki C programlarını MinGW ile gerçek Windows x64 `.exe` dosyalarına derler; macOS'ta `wom install-engine` ile Wine'ı indirir, `wom create` ile ortam kurar, konsol programının çıktısını / argümanlarını / ortam değişkenini / Windows sürümünü / çıkış kodunu, `cmd.exe`'yi ve Win32 GUI penceresini doğrular, uygulamanın ekran görüntülerini *artifact* olarak saklar.
 
 Uygulama açılışta GitHub Releases'taki en yeni sürümü denetler ve yeni sürüm varsa bildirir. Son sürümün DMG'si her zaman şu adrestedir:
 `https://github.com/kursatkaankara/WindowsonMac/releases/latest/download/WindowsOnMac.dmg`

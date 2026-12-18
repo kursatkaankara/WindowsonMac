@@ -38,11 +38,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
     env:
+      # wom'un GitHub API isteklerinde oran sınırına takılmaması için
       WOM_GITHUB_TOKEN: ${{ github.token }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
 
@@ -144,13 +143,3 @@ jobs:
             e2e.log
             out.txt
             err.txt
-
-      - name: Ekran görüntülerini taslak sürüme yükle
-        if: always()
-        run: |
-          shopt -s nullglob
-          files=(shots/*.png shots/*.txt e2e.log out.txt err.txt)
-          [ ${#files[@]} -gt 0 ] || exit 0
-          gh release view ci-screenshots >/dev/null 2>&1 || \
-            gh release create ci-screenshots --draft --title "CI ekran görüntüleri" --notes "E2E iş akışının otomatik ekran görüntüleri. Taslaktır, yayınlanmaz."
-          gh release upload ci-screenshots "${files[@]}" --clobber

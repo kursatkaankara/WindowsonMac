@@ -166,11 +166,14 @@ struct LogConsoleView: View {
         HStack(spacing: 10) {
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .foregroundStyle(.secondary)
-            TextField("Süz (ör. err:, exception, dll adı)", text: $filter)
+            TextField("Süz (ör. err:)", text: $filter)
                 .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 260)
-            Toggle("Yalnızca hata / uyarı", isOn: $errorsOnly)
+                .frame(minWidth: 120, maxWidth: 240)
+                .help("Satırlarda geçen metne göre süzer: err:, exception, bir DLL adı…")
+            Toggle("Yalnızca hatalar", isOn: $errorsOnly)
                 .toggleStyle(.checkbox)
+                .fixedSize()
+                .help("Yalnızca Wine hata/uyarı satırlarını (err:, warn:, istisnalar) gösterir")
             Spacer()
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 Text("\(session.statusText) · \(Formatters.duration(session.duration)) · \(session.lines.count) satır")

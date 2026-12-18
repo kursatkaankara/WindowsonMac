@@ -1,11 +1,12 @@
 name: Release
 
 # Yeni sürüm yayınlamanın iki yolu:
-#  1) VERSION dosyasını artırıp main'e gönderin → v<VERSION> etiketi ve GitHub Release otomatik oluşur.
+#  1) VERSION dosyasını artırıp deponun varsayılan dalına gönderin → v<VERSION>
+#     etiketi ve GitHub Release otomatik oluşur (sürüm zaten varsa iş atlanır).
 #  2) Elle etiket gönderin: git tag v1.2.0 && git push origin v1.2.0
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -19,6 +20,11 @@ concurrency:
 jobs:
   release:
     name: Derle ve GitHub Release'e yükle
+    # Yalnızca etiketlerde, varsayılan dalda ya da elle tetiklenince.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      github.event_name == 'workflow_dispatch' ||
+      github.ref_name == github.event.repository.default_branch
     runs-on: macos-15
     timeout-minutes: 45
     env:
