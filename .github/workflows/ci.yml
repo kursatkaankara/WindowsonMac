@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS derleme, test ve paket
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Araç sürümleri
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Derle (uygulama + wom)
+        run: |
+          set -o pipefail
+          swift build 2>&1 | tee build.log
+
+      - name: Derleme hatalarını raporla
+        if: failure()
+        run: scripts/ci-annotate.sh build.log
+
+      - name: Birim testleri
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee test.log
+
+      - name: Test hatalarını raporla
+        if: failure()
+        run: scripts/ci-annotate.sh test.log
+
+      - name: Uygulama paketi (universal .app + DMG)
+        run: |
+          set -o pipefail
+          scripts/build-app.sh "$(tr -d '[:space:]' < VERSION)" "${GITHUB_RUN_NUMBER}" 2>&1 | tee package.log
+
+      - name: Paketleme hatalarını raporla
+        if: failure()
+        run: scripts/ci-annotate.sh package.log
+
+      - name: Paketi doğrula
+        run: |
+          set -euo pipefail
+          APP=dist/WindowsOnMac.app
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist"
+          lipo -archs "$APP/Contents/MacOS/WindowsOnMac" | grep -q arm64
+          lipo -archs "$APP/Contents/MacOS/WindowsOnMac" | grep -q x86_64
+          "$APP/Contents/MacOS/wom" version
+          "$APP/Contents/MacOS/wom" help | head -5
+          hdiutil verify dist/WindowsOnMac.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WindowsOnMac-${{ github.run_number }}
+          path: |
+            dist/WindowsOnMac.dmg
+            dist/WindowsOnMac.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  linux-core:
+    name: Çekirdek testleri (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test

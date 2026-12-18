@@ -1,0 +1,70 @@
+name: Release
+
+# Yeni sürüm yayınlamanın iki yolu:
+#  1) VERSION dosyasını artırıp main'e gönderin → v<VERSION> etiketi ve GitHub Release otomatik oluşur.
+#  2) Elle etiket gönderin: git tag v1.2.0 && git push origin v1.2.0
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Derle ve GitHub Release'e yükle
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sürümü belirle
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(tr -d '[:space:]' < VERSION)"
+          fi
+          TAG="v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$TAG zaten yayınlanmış; yeni sürüm için VERSION dosyasını artırın."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Testler
+        if: steps.version.outputs.exists == 'false'
+        run: swift test
+
+      - name: Derle ve paketle
+        if: steps.version.outputs.exists == 'false'
+        run: scripts/build-app.sh "${{ steps.version.outputs.version }}" "${{ github.run_number }}"
+
+      - name: Sürüm notları
+        if: steps.version.outputs.exists == 'false'
+        run: scripts/release-notes.sh "${{ steps.version.outputs.version }}" > dist/RELEASE_NOTES.md
+
+      - name: GitHub Release yayınla
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            dist/WindowsOnMac.dmg dist/WindowsOnMac.zip dist/SHA256SUMS.txt \
+            --title "WindowsOnMac ${{ steps.version.outputs.version }}" \
+            --notes-file dist/RELEASE_NOTES.md \
+            --target "$GITHUB_SHA" \
+            --latest
