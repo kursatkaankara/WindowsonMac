@@ -158,5 +158,6 @@ final class RegistryTests: XCTestCase {
         XCTAssertTrue(text.contains("\"LeftCommandIsCtrl\"=\"n\""))
         XCTAssertTrue(text.contains("\"LogPixels\"=dword:000000c0"))
         XCTAssertTrue(text.contains("[HKEY_CURRENT_USER\\Software\\Wine\\Mac Driver]"))
+        XCTAssertTrue(text.contains("\"winemenubuilder\"=-"))
     }
 }

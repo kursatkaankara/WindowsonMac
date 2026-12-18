@@ -66,6 +66,11 @@ public enum RegistryFile {
             "[HKEY_CURRENT_USER\\Software\\Wine\\Fonts]",
             "\"LogPixels\"=dword:\(dpiHex)",
             "",
+            // winemenubuilder devre dışı (bkz. WineLaunch.resolvedDllOverrides); her oturum
+            // başında "Error running cmd ... winemenubuilder" hatası basılmasın.
+            "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\RunServices]",
+            "\"winemenubuilder\"=-",
+            "",
         ]
         return lines.joined(separator: "\r\n")
     }

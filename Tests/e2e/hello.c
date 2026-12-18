@@ -20,10 +20,14 @@ int main(int argc, char **argv) {
     printf("cwd=%s\n", cwd);
     const char *env = getenv("WOM_E2E");
     printf("WOM_E2E=%s\n", env ? env : "(yok)");
-    OSVERSIONINFOA vi;
+    /* GetVersionEx, manifest'i olmayan programlara (gerçek Windows'ta da) 6.2 döndürür;
+       gerçek sürüm için RtlGetVersion kullanılır. */
+    typedef LONG (WINAPI *RtlGetVersionFn)(PRTL_OSVERSIONINFOW);
+    RTL_OSVERSIONINFOW vi;
     ZeroMemory(&vi, sizeof(vi));
     vi.dwOSVersionInfoSize = sizeof(vi);
-    GetVersionExA(&vi);
+    RtlGetVersionFn rtlGetVersion = (RtlGetVersionFn)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion");
+    if (rtlGetVersion) rtlGetVersion(&vi);
     printf("windows=%lu.%lu build %lu\n", vi.dwMajorVersion, vi.dwMinorVersion, vi.dwBuildNumber);
     fprintf(stderr, "stderr satiri\n");
     fflush(stdout);
