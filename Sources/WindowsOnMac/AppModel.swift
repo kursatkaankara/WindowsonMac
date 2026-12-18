@@ -94,8 +94,27 @@ final class AppModel: ObservableObject {
         if engines.isEmpty {
             Task { await loadCatalog() }
         }
-        if settings.checkForUpdates {
+        applyLaunchEnvironment()
+        if settings.checkForUpdates && ProcessInfo.processInfo.environment["WOM_SCREEN"] == nil {
             Task { await checkForUpdates(manual: false) }
+        }
+    }
+
+    /// Otomasyon / ekran görüntüsü için başlangıç seçenekleri:
+    /// `WOM_SCREEN=welcome|engines|sessions|bottle`, `WOM_AUTORUN=/yol/App.exe`, `WOM_AUTORUN_ARGS="…"`.
+    private func applyLaunchEnvironment() {
+        let env = ProcessInfo.processInfo.environment
+        switch env["WOM_SCREEN"] {
+        case "engines": selection = .engines
+        case "sessions": selection = .sessions
+        case "welcome": selection = nil
+        case "bottle":
+            if let first = bottles.first { selection = .bottle(first.id) }
+        default: break
+        }
+        if let autorun = env["WOM_AUTORUN"], !autorun.isEmpty, let bottle = selectedBottle ?? bottles.first {
+            let url = URL(fileURLWithPath: (autorun as NSString).expandingTildeInPath)
+            runFile(url, in: bottle.id, arguments: env["WOM_AUTORUN_ARGS"] ?? "", wineDebug: nil, saveAsProgram: true, watch: true)
         }
     }
 

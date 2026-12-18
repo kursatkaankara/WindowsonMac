@@ -1,0 +1,156 @@
+name: E2E
+
+# Gerçek Wine ile uçtan uca test: uygulamanın kendi akışıyla Wine motorunu
+# indirir, ortam oluşturur, MinGW ile derlenmiş x64 Windows programlarını
+# (konsol + GUI) çalıştırır, çıkış kodunu/çıktıyı doğrular ve ekran görüntüsü alır.
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-binaries:
+    name: Windows test programları (MinGW)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: MinGW-w64
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+      - name: Derle
+        run: |
+          mkdir -p e2e-bin
+          x86_64-w64-mingw32-gcc -O2 -Wall Tests/e2e/hello.c -o e2e-bin/hello.exe
+          x86_64-w64-mingw32-gcc -O2 -Wall Tests/e2e/gui.c -o e2e-bin/gui.exe -mwindows
+          file e2e-bin/*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-bin
+          path: e2e-bin
+
+  e2e:
+    name: Uçtan uca (gerçek Wine + x64 .exe)
+    needs: windows-binaries
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      WOM_GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-bin
+          path: e2e-bin
+
+      - name: Ortam
+        run: |
+          echo "WOM_HOME=$RUNNER_TEMP/womhome" >> "$GITHUB_ENV"
+          echo "WOM=$PWD/dist/WindowsOnMac.app/Contents/MacOS/wom" >> "$GITHUB_ENV"
+          mkdir -p shots
+          sw_vers; uname -m
+
+      - name: Rosetta 2
+        run: |
+          if [ "$(uname -m)" = "arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          arch -x86_64 /usr/bin/true && echo "Rosetta hazır"
+
+      - name: Uygulamayı derle
+        run: WOM_NATIVE_ONLY=1 scripts/build-app.sh "$(tr -d '[:space:]' < VERSION)" "$GITHUB_RUN_NUMBER"
+
+      - name: Wine motorunu kur (wom install-engine)
+        run: |
+          "$WOM" install-engine --list
+          "$WOM" install-engine
+          "$WOM" engines
+
+      - name: Ortam oluştur (wom create)
+        run: |
+          time "$WOM" create E2E --windows win10
+          "$WOM" bottles
+
+      - name: x64 konsol programı (çıktı + çıkış kodu)
+        run: |
+          set +e
+          "$WOM" run -b E2E -e WOM_E2E=merhaba --log e2e.log e2e-bin/hello.exe --flag "iki kelime" > out.txt 2> err.txt
+          code=$?
+          set -e
+          echo "--- stdout"; cat out.txt
+          echo "--- stderr (son 20)"; tail -20 err.txt
+          echo "--- çıkış kodu: $code"
+          test "$code" = "42"
+          grep -q "Windows x64 programi calisiyor (pointer=64 bit)" out.txt
+          grep -qF "args: [--flag] [iki kelime]" out.txt
+          grep -q "WOM_E2E=merhaba" out.txt
+          grep -q "windows=10.0" out.txt
+          grep -q "stderr satiri" err.txt
+          grep -q "Çıkış kodu: 42" e2e.log
+
+      - name: Windows araçları (cmd /c)
+        run: |
+          set +e
+          PREFIX="$("$WOM" path -b E2E)"
+          "$WOM" run -b E2E "$PREFIX/drive_c/windows/system32/cmd.exe" /c "echo cmd-calisiyor & exit 5" > cmd.txt
+          code=$?
+          set -e
+          cat cmd.txt
+          test "$code" = "5"
+          grep -q "cmd-calisiyor" cmd.txt
+
+      - name: Win32 GUI programı + ekran görüntüsü
+        run: |
+          "$WOM" run -b E2E e2e-bin/gui.exe &
+          pid=$!
+          sleep 25
+          screencapture -x shots/1-win32-gui.png || echo "screencapture başarısız"
+          wait $pid || echo "gui çıkış kodu: $?"
+
+      - name: Uygulama ekran görüntüleri
+        run: |
+          APP="$PWD/dist/WindowsOnMac.app/Contents/MacOS/WindowsOnMac"
+          shot() {
+            local name="$1"; shift
+            env "$@" "$APP" > "shots/$name.stdout.txt" 2>&1 &
+            local pid=$!
+            sleep 18
+            screencapture -x "shots/$name.png" || echo "screencapture başarısız: $name"
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            sleep 2
+          }
+          shot 2-bottle WOM_SCREEN=bottle WOM_AUTORUN="$PWD/e2e-bin/hello.exe" WOM_AUTORUN_ARGS="--demo 123"
+          shot 3-log WOM_SCREEN=sessions WOM_AUTORUN="$PWD/e2e-bin/hello.exe" WOM_AUTORUN_ARGS="--log-demo"
+          shot 4-engines WOM_SCREEN=engines
+          shot 0-welcome WOM_HOME="$RUNNER_TEMP/bos" WOM_SCREEN=welcome
+          "$WOM" kill -b E2E || true
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: |
+            shots
+            e2e.log
+            out.txt
+            err.txt
+
+      - name: Ekran görüntülerini taslak sürüme yükle
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=(shots/*.png shots/*.txt e2e.log out.txt err.txt)
+          [ ${#files[@]} -gt 0 ] || exit 0
+          gh release view ci-screenshots >/dev/null 2>&1 || \
+            gh release create ci-screenshots --draft --title "CI ekran görüntüleri" --notes "E2E iş akışının otomatik ekran görüntüleri. Taslaktır, yayınlanmaz."
+          gh release upload ci-screenshots "${files[@]}" --clobber

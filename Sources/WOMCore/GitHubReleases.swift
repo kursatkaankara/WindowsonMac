@@ -107,6 +107,10 @@ public enum GitHubAPI {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("WindowsOnMac", forHTTPHeaderField: "User-Agent")
+        // İsteğe bağlı: oran sınırına takılmamak için (ör. CI) bir GitHub jetonu verilebilir.
+        if let token = ProcessInfo.processInfo.environment["WOM_GITHUB_TOKEN"], !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         request.timeoutInterval = 30
         return request
     }
